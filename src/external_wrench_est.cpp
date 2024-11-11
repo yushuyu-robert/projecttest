@@ -1,3 +1,4 @@
+// 仿真代码
 #include <ros/ros.h>
 #include <geometry_msgs/Point.h>
 #include <std_msgs/Bool.h>
@@ -14,13 +15,16 @@
 #include <cstdlib>
 #include <Eigen/Dense>
 #include <sensor_msgs/Imu.h>
+#include <uav_lib/uav_normal_function_03.h>
+#include <std_msgs/Float64.h>
 #define GRAVITY 9.8
 
-double delta_t = 0.01;
+double delta_t = 0.02;
 geometry_msgs::Point main_velocity, main_eular_angles, main_body_rates;
 geometry_msgs::Point thrust,torque;
 sensor_msgs::Imu imu_data;
 geometry_msgs::Point linear_acc, angle_vel;
+std_msgs::Float64 alpha_msg;
 void main_velocity_sub_cb(const geometry_msgs::Point::ConstPtr& msg)
 {
     main_velocity = *msg;
@@ -39,11 +43,13 @@ void main_body_rates_sub_cb(const geometry_msgs::Point::ConstPtr& msg)
 void thrust_sub_cb(const geometry_msgs::Point::ConstPtr& msg)
 {
     thrust = *msg;
+    // ROS_INFO_STREAM("thrust: "<<thrust);
 }
 
 void torque_sub_cb(const geometry_msgs::Point::ConstPtr& msg)
 {
     torque = *msg;
+    // ROS_INFO_STREAM("torque: "<<torque);
 }
 // mass param list
 void linear_acc_angle_vel_cb(const sensor_msgs::Imu::ConstPtr& msg)
@@ -58,8 +64,12 @@ void linear_acc_angle_vel_cb(const sensor_msgs::Imu::ConstPtr& msg)
     angle_vel.z = -imu_data.angular_velocity.z;
 }
 
+void alpha_msg_sub_cb(const std_msgs::Float64::ConstPtr& msg)
+{
+    alpha_msg = *msg;
+}
 
-Eigen::Matrix3d euler_to_rotation_mat(geometry_msgs::Point angle)
+Eigen::Matrix3d euler_to_rotation_mat_e(geometry_msgs::Point angle)
 {
     Eigen::Matrix3d mat;
 	mat(0,0)=cos(angle.y)*cos(angle.z);
@@ -75,7 +85,7 @@ Eigen::Matrix3d euler_to_rotation_mat(geometry_msgs::Point angle)
 	return mat;
 }
 
-Eigen::Matrix3d pos_mat(double x,double y,double z)
+Eigen::Matrix3d pos_mat_e(double x,double y,double z)
 {
 	Eigen::Matrix3d s;
 	s(0,0)=s(1,1)=s(2,2)=0;
@@ -101,7 +111,7 @@ int main(int argc, char **argv)
 {
     ros::init(argc, argv, "test_node");
 	ros::NodeHandle nh;
-    ros::Rate rate(100.0);
+    ros::Rate rate(50.0);
 
 
     ros::Subscriber main_velocity_sub = nh.subscribe<geometry_msgs::Point>
@@ -111,76 +121,90 @@ int main(int argc, char **argv)
 	ros::Subscriber main_body_rates_sub = nh.subscribe<geometry_msgs::Point>
 	("/main_body_rates",1,main_body_rates_sub_cb);
 
+
+    // ros::Subscriber main_velocity_sub = nh.subscribe<geometry_msgs::Point>
+	// ("/main_velocity_sim",1,main_velocity_sub_cb);
+	// ros::Subscriber main_eular_angles_sub = nh.subscribe<geometry_msgs::Point>
+	// ("/main_euler_angles_sim",1,main_eular_angles_sub_cb);
+	// ros::Subscriber main_body_rates_sub = nh.subscribe<geometry_msgs::Point>
+	// ("/main_body_rates_sim",1,main_body_rates_sub_cb);
+
     ros::Subscriber thrust_sub = nh.subscribe<geometry_msgs::Point>
     ("/thrust_value",1,thrust_sub_cb);
     ros::Subscriber torque_sub = nh.subscribe<geometry_msgs::Point>
-    ("/thrust_value",1,torque_sub_cb);
+    ("/torque_value",1,torque_sub_cb);
 
-    ros::Subscriber linear_acc_angle_vel_sub = nh.subscribe<sensor_msgs::Imu>
-    ("/imu/data",1, linear_acc_angle_vel_cb);
+    // ros::Subscriber linear_acc_angle_vel_sub = nh.subscribe<sensor_msgs::Imu>
+    // ("/imu/data",1, linear_acc_angle_vel_cb);
+
+    ros::Subscriber alpha_msg_sub = nh.subscribe<std_msgs::Float64>
+    ("/alpha_msg_pub",1, alpha_msg_sub_cb);
 
     ros::Publisher ext_thrust_pub = nh.advertise<geometry_msgs::Point>
     ("/ext_thrust",10);
     ros::Publisher ext_torque_pub = nh.advertise<geometry_msgs::Point>
     ("/ext_torque",10);
 
+    ros::Publisher ref_thrust_pub = nh.advertise<geometry_msgs::Point>
+    ("/ref_thrust",10);
+    ros::Publisher ref_torque_pub = nh.advertise<geometry_msgs::Point>
+    ("/ref_torque",10);
+
     Eigen::Matrix3d I, zero;
     // 将矩阵设置为单位矩阵
     I.setIdentity();
-    zero.setIdentity();
+    zero.setZero();
 
-    double k_lf = 1;
-    double platform_mass = 2.9;//1.67; // mass of linear platform
-    double fly1_mass = 1.7;
-    double fly2_mass = 1.7;
-    double fly3_mass = 1.7;
-    double sys_mass = fly1_mass+fly2_mass+fly3_mass+platform_mass;
+    geometry_msgs::Point ref_thrust_value;
+    geometry_msgs::Point ref_torque_value;
+    ref_thrust_value.x = 5;
+    ref_thrust_value.y = 6;
+    ref_thrust_value.z = 0;
 
-    geometry_msgs::Point fly1_pos, fly2_pos, fly3_pos, I_platform, tool_pos,I_sys;
-       //fly1_position  0.0124;
-    fly1_pos.x = 0;
-    fly1_pos.y = 0;
-    fly1_pos.z = -0.04135;
-//fly2_positon
-    fly2_pos.x = 1.1;//0.94;
-    fly2_pos.y = 0;
-    fly2_pos.z = -0.04135;
-//fly3_positon
-    fly3_pos.x = -1.1;//-0.94;
-    fly3_pos.y = 0;
-    fly3_pos.z = -0.04135;
-// inertia of linear platform
-    I_platform.x = 0.0035;//0.0011; // inertia of linear platform
-    I_platform.y = 1.6250;//0.6929;
-    I_platform.z = 1.2794;//0.8232;
+    ref_torque_value.x = 0;
+    ref_torque_value.y = 0;
+    ref_torque_value.z = 0;//-4;
 
-    tool_pos.x = 0;
-    tool_pos.y = 0;
-    tool_pos.z = -0.04135;
+    Eigen::Matrix<double, 6, 6> k_lf_mat, K_I;
+    K_I.setIdentity();
+    k_lf_mat.setIdentity();
 
-    I_sys.x =  I_platform.x + 
-               fly1_mass*(fly1_pos.y*fly1_pos.y+fly1_pos.z*fly1_pos.z)+
-               fly2_mass*(fly2_pos.y*fly2_pos.y+fly2_pos.z*fly2_pos.z)+
-               fly3_mass*(fly3_pos.y*fly3_pos.y+fly3_pos.z*fly3_pos.z);
+    k_lf_mat(0,0) = 4;
+    k_lf_mat(1,1) = 6;
+    k_lf_mat(2,2) = 4;
+    k_lf_mat(3,3) = 2.5;
+    k_lf_mat(4,4) = 2.5;
+    k_lf_mat(5,5) = 2.5;
+    // k_lf_mat(0,0) = 2;
+    // k_lf_mat(1,1) = 2;
+    // k_lf_mat(2,2) = 2;
+    // k_lf_mat(3,3) = 2.5;
+    // k_lf_mat(4,4) = 2.5;
+    // k_lf_mat(5,5) = 2.5;
 
-    // I_sys.x = 3;
+    // k_lf_mat(0,0) = 0.5;
+    // k_lf_mat(1,1) = 0.5;
+    // k_lf_mat(2,2) = 0.5;
+    // k_lf_mat(3,3) = 0.5;
+    // k_lf_mat(4,4) = 0.5;
+    // k_lf_mat(5,5) = 0.5;
 
-    I_sys.y =  I_platform.y + 
-               fly1_mass*(fly1_pos.x*fly1_pos.x+fly1_pos.z*fly1_pos.z)+
-               fly2_mass*(fly2_pos.x*fly2_pos.x+fly2_pos.z*fly2_pos.z)+
-               fly3_mass*(fly3_pos.x*fly3_pos.x+fly3_pos.z*fly3_pos.z);
+    double k_lf = 1;//1;
 
-    I_sys.z =  I_platform.z + 
-               fly1_mass*(fly1_pos.x*fly1_pos.x+fly1_pos.y*fly1_pos.y)+
-               fly2_mass*(fly2_pos.x*fly2_pos.x+fly2_pos.y*fly2_pos.y)+
-               fly3_mass*(fly3_pos.x*fly3_pos.x+fly3_pos.y*fly3_pos.y);
+    float alpha = 30.0;
+    float beta = 30.0;
 
-    // Eigen::VectorXf kesi, G, U,  Fe_last;
+    plant_param plant;
+    platform param;
+    
+    double platform_mass = 1.4;//1.67; // mass of linear platform
+    double fly1_mass = 1.58;//1.597,1.95;//
+    double fly2_mass = 1.58;//1.604,1.97;//
+    double fly3_mass = 1.58;//1.583,1.94;//
+    double sys_mass = platform_mass + fly1_mass + fly2_mass + fly3_mass;
+
     Eigen::Matrix3d J;
     J.setIdentity();
-    J(0,0) = I_sys.x;
-    J(1,1) = I_sys.y;
-    J(2,2) = I_sys.z;
     
     Eigen::Matrix<double, 6, 6> M,C; // M, C matrix define
     Eigen::Matrix<double, 6, 1> dot_kesi, kesi, G, U, Fe, Fe_last;
@@ -188,11 +212,6 @@ int main(int argc, char **argv)
     // Eigen::Matrix<double, 6, 1> ;
     Fe(0,0) = Fe(1,0) = Fe(2,0) = Fe(3,0) = Fe(4,0) = Fe(5,0) = 0;
     Fe_last = Fe;
-
-    M.block<3, 3>(0, 0)= sys_mass*I;
-    M.block<3,3>(0,3) = zero;
-	M.block<3,3>(3,0) = zero;
-	M.block<3,3>(3,3) = J;
 
     Eigen::Vector3d vector3_zero;
 	vector3_zero(0)=vector3_zero(1)=vector3_zero(2) =0;
@@ -205,16 +224,64 @@ int main(int argc, char **argv)
 
     Eigen::Matrix3d omega0_s;
     Eigen::Vector3d angle_vel_last, angle_vel_eigen,angle_acc;
+    Eigen::Vector3d linear_vel_last, linear_vel_eigen, linear_main_acc;
+    Eigen::Vector3d euler_vel_last, euler_vel_eigen, euler_main_acc;
 
+    linear_vel_last = vector3_zero;
+    euler_vel_last = vector3_zero;
+    
     geometry_msgs::Point thrust_ext,torque_ext;
     while (ros::ok())
     {
-        ROS_INFO_STREAM("M: "<<M);
+        // ROS_INFO_STREAM("M: "<<M);
+        // 初始滤波帧忽略估计
+        static int init_count = 0;
+        if (++init_count < 10) {
+            Fe.setZero();
+            Fe_last = Fe;
+            thrust_ext.x = thrust_ext.y = thrust_ext.z = 0;
+            torque_ext.x = torque_ext.y = torque_ext.z = 0;
+            ext_thrust_pub.publish(thrust_ext);
+            ext_torque_pub.publish(torque_ext);
+            ros::spinOnce();
+            rate.sleep();
+            continue;
+        }
 
-        R = euler_to_rotation_mat(main_eular_angles);
+        //平台参数，需要根据变形角度计算
+        alpha = alpha_msg.data;
+        beta = alpha_msg.data;
+        // update param of the platform
+        param = plant.output_param(alpha,beta);
+
+        param.sub1.z = -0.04153;
+        param.sub2.z = -0.04153;
+        param.sub3.z = -0.04153;
+
+        Eigen::Matrix3d J;
+        J.setIdentity();
+        J(0,0) = param.inertia(0)+
+                fly1_mass*(param.sub1.y*param.sub1.y+param.sub1.z*param.sub1.z)+
+                fly2_mass*(param.sub2.y*param.sub2.y+param.sub2.z*param.sub2.z)+
+                fly3_mass*(param.sub3.y*param.sub3.y+param.sub3.z*param.sub3.z);
+        J(1,1) = param.inertia(1)+
+                fly1_mass*(param.sub1.x*param.sub1.x+param.sub1.z*param.sub1.z)+
+                fly2_mass*(param.sub2.x*param.sub2.x+param.sub2.z*param.sub2.z)+
+                fly3_mass*(param.sub3.x*param.sub3.x+param.sub3.z*param.sub3.z);
+        J(2,2) = param.inertia(2)+
+                fly1_mass*(param.sub1.x*param.sub1.x+param.sub1.y*param.sub1.y)+
+                fly2_mass*(param.sub2.x*param.sub2.x+param.sub2.y*param.sub2.y)+
+                fly3_mass*(param.sub3.x*param.sub3.x+param.sub3.y*param.sub3.y);
+
+        M.block<3, 3>(0, 0)= sys_mass*I;
+        M.block<3,3>(0,3) = zero;
+        M.block<3,3>(3,0) = zero;
+        M.block<3,3>(3,3) = J;
+
+        R = euler_to_rotation_mat_e(main_eular_angles);
         G.block<3,1>(0,0) = -sys_mass*GRAVITY*R.transpose()*e3;
 
-        omega0_s = pos_mat(main_body_rates.x, main_body_rates.y, main_body_rates.z); 
+        omega0_s = pos_mat_e(main_body_rates.x, main_body_rates.y, main_body_rates.z); 
         C.block<3,3>(0,0) = sys_mass*omega0_s;
         C.block<3,3>(0,3) = zero;
         C.block<3,3>(3,0) = zero;
@@ -234,26 +301,60 @@ int main(int argc, char **argv)
         kesi(4,0) = main_body_rates.y;
         kesi(5,0) = main_body_rates.z;
 
-        angle_vel_eigen(0) = angle_vel.x;
-        angle_vel_eigen(1) = angle_vel.y;
-        angle_vel_eigen(2) = angle_vel.z;
+        linear_vel_eigen(0) = main_velocity.x;
+        linear_vel_eigen(1) = main_velocity.y;
+        linear_vel_eigen(2) = main_velocity.z;
+        euler_vel_eigen(0) = main_body_rates.x;
+        euler_vel_eigen(1) = main_body_rates.y;
+        euler_vel_eigen(2) = main_body_rates.z;
 
-        differentiator_lastest(&angle_vel_last,&angle_vel_eigen,&angle_acc,delta_t);
-        angle_vel_last = angle_vel_eigen;
 
-        dot_kesi(0,0) = linear_acc.x;
-        dot_kesi(1,0) = linear_acc.y;
-        dot_kesi(2,0) = linear_acc.z;
+        // ROS_INFO_STREAM("velocity: "<<main_velocity);
+        // ROS_INFO_STREAM("body_rates: "<<main_body_rates);
+        // ROS_INFO_STREAM("angles: "<<main_eular_angles);
 
-        dot_kesi(3,0) = angle_acc(0);
-        dot_kesi(4,0) = angle_acc(1);
-        dot_kesi(5,0) = angle_acc(2);
+        //实际飞行代码，使用IMU数据
+        // angle_vel_eigen(0) = angle_vel.x;
+        // angle_vel_eigen(1) = angle_vel.y;
+        // angle_vel_eigen(2) = angle_vel.z;
+        // differentiator_lastest(&angle_vel_last,&angle_vel_eigen,&angle_acc,delta_t);
+        // angle_vel_last = angle_vel_eigen;
+        // dot_kesi(0,0) = linear_acc.x;
+        // dot_kesi(1,0) = linear_acc.y;
+        // dot_kesi(2,0) = linear_acc.z;
+        // dot_kesi(3,0) = angle_acc(0);
+        // dot_kesi(4,0) = angle_acc(1);
+        // dot_kesi(5,0) = angle_acc(2);
+
+        //仿真代码，用速度、角速度微分得到模拟的IMU信息
+        differentiator_lastest(&linear_vel_last,&linear_vel_eigen,&linear_main_acc,delta_t);
+        differentiator_lastest(&euler_vel_last,&euler_vel_eigen,&euler_main_acc,delta_t);
+        linear_vel_last = linear_vel_eigen;
+        euler_vel_last = euler_vel_eigen;
+
+        dot_kesi(0,0) = linear_main_acc(0);
+        dot_kesi(1,0) = linear_main_acc(1);
+        dot_kesi(2,0) = linear_main_acc(2);
+
+        dot_kesi(3,0) = euler_main_acc(0);
+        dot_kesi(4,0) = euler_main_acc(1);
+        dot_kesi(5,0) = euler_main_acc(2);
+
+        //ROS_INFO_STREAM("dot_kesi: "<<dot_kesi);
+        //ROS_INFO_STREAM("kesi: "<<kesi);
         // ROS_INFO_STREAM(Fe);
         // ROS_INFO_STREAM(Fe_last);
         // Fe = M*dot_kesi+C*kesi+G-U;
+        // ROS_INFO_STREAM(Fe_last);
+        //k_lf
         Fe = Fe_last+ k_lf*(M*dot_kesi+C*kesi-Fe_last-U+G)*delta_t;
-        Fe_last  = Fe;
 
+        // ROS_INFO_STREAM("temp: "<<k_lf_mat*(M*dot_kesi+C*kesi-Fe_last-U+G)*delta_t);
+        // Fe = (k_lf_mat)*M*dot_kesi+ (K_I-k_lf_mat)*Fe_last;
+        // Fe = Fe_last+ k_lf_mat*(M*dot_kesi+C*kesi-Fe_last-U+G);//*delta_t;
+        Fe_last  = Fe;
+        // ROS_INFO_STREAM(Fe);
+        
         Eigen::Vector3d thu,tor;
         thu = Fe.head(3);
         tor = Fe.tail(3);
@@ -270,6 +371,15 @@ int main(int argc, char **argv)
 
         ext_thrust_pub.publish(thrust_ext);
         ext_torque_pub.publish(torque_ext);
+        ref_thrust_pub.publish(ref_thrust_value);
+        ref_torque_pub.publish(ref_torque_value);
+
+        ROS_INFO_STREAM("ext_thrust: "<<thrust_ext);
+        ROS_INFO_STREAM("ext_torque: "<<torque_ext);
+        Eigen::VectorXd res = M*dot_kesi + C*kesi + G - U;
+        ROS_INFO_STREAM("residual_y: " << res(1));
+        ROS_INFO_STREAM("Fe_last_y: " << Fe_last(1));
+        ROS_INFO_STREAM("diff_y: " << res(1) - Fe_last(1));
         ros::spinOnce();
         rate.sleep();
     }
