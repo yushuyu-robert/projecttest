@@ -1,0 +1,62 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${default}",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/home/kd/catkin_ws/devel/include/**",
+        "/opt/ros/melodic/include/**",
+        "/home/kd/catkin_ws/src/active_deformation/include/**",
+        "/home/kd/catkin_ws/src/src_arm/arm_control/include/**",
+        "/home/kd/catkin_ws/src/battery/include/**",
+        "/home/kd/catkin_ws/src/calc_thrust_torque/include/**",
+        "/home/kd/catkin_ws/src/calc_vel/include/**",
+        "/home/kd/catkin_ws/src/com_sub_plane/include/**",
+        "/home/kd/catkin_ws/src/controller/include/**",
+        "/home/kd/catkin_ws/src/controller_admittance/include/**",
+        "/home/kd/catkin_ws/src/convert/include/**",
+        "/home/kd/catkin_ws/src/delta_target/include/**",
+        "/home/kd/catkin_ws/src/dispose_bag/include/**",
+        "/home/kd/catkin_ws/src/drive_servo/include/**",
+        "/home/kd/catkin_ws/src/error_cal/include/**",
+        "/home/kd/catkin_ws/src/external_wrench_estimation/include/**",
+        "/home/kd/catkin_ws/src/src_arm/feetechlib/include/**",
+        "/home/kd/catkin_ws/src/geometry_controller/include/**",
+        "/home/kd/catkin_ws/src/geometry_mpc/include/**",
+        "/home/kd/catkin_ws/src/get_master_make_m/include/**",
+        "/home/kd/catkin_ws/src/get_rc_att/include/**",
+        "/home/kd/catkin_ws/src/h_infinity_controller/include/**",
+        "/home/kd/catkin_ws/src/mavros/libmavconn/include/**",
+        "/home/kd/catkin_ws/src/main_pkg/include/**",
+        "/home/kd/catkin_ws/src/make_pkg/include/**",
+        "/home/kd/catkin_ws/src/mavros/mavros/include/**",
+        "/home/kd/catkin_ws/src/mavros/mavros_msgs/include/**",
+        "/home/kd/catkin_ws/src/mpc_controller/include/**",
+        "/home/kd/catkin_ws/src/mpc_plant/include/**",
+        "/home/kd/catkin_ws/src/stm32-serial-pc-master/include/**",
+        "/home/kd/catkin_ws/src/plant_sim/include/**",
+        "/home/kd/catkin_ws/src/process_kill_data/include/**",
+        "/home/kd/catkin_ws/src/sim_radio/include/**",
+        "/home/kd/catkin_ws/src/sub2_controller/include/**",
+        "/home/kd/catkin_ws/src/sub2_plant/include/**",
+        "/home/kd/catkin_ws/src/sub3_controller/include/**",
+        "/home/kd/catkin_ws/src/sub3_plant/include/**",
+        "/home/kd/catkin_ws/src/sub_aircraft_controller/include/**",
+        "/home/kd/catkin_ws/src/sub_aircraft_plant/include/**",
+        "/home/kd/catkin_ws/src/swarm_child/include/**",
+        "/home/kd/catkin_ws/src/mavros/test_mavros/include/**",
+        "/home/kd/catkin_ws/src/uav_lib/include/**",
+        "/home/kd/catkin_ws/src/vrpn_client_ros/include/**",
+        "/usr/include/**"
+      ],
+      "name": "ROS",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++14"
+    }
+  ],
+  "version": 4
+}
